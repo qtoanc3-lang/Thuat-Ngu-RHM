@@ -265,6 +265,7 @@ function hydrateSavedExam(ex) {
       }
     });
   }
+  if (typeof ex.memIdx !== 'number') ex.memIdx = 0;
   return ex;
 }
 
@@ -378,7 +379,7 @@ function buildStandardExam(source, mode = 'instant') {
       translations: transList, transInputs: Array(10).fill(''), transRevealed: Array(10).fill(false),
       essay: essayObj, essayInput: '', essaySampleShown: false
     },
-    answers: {}, flags: {}
+    answers: {}, flags: {}, memIdx: 0
   };
 }
 
@@ -407,7 +408,7 @@ function buildTopicOrWrongDrill(kind, param, mode = 'instant') {
   return {
     type: kind, source: param || 'wrong', title, mode, mixSummary: null,
     createdAt: Date.now(), timeRemaining: Math.max(10, questions.length) * 60, submitted: false,
-    questions, passages: {}, part2: null, answers: {}, flags: {}
+    questions, passages: {}, part2: null, answers: {}, flags: {}, memIdx: 0
   };
 }
 
@@ -948,15 +949,110 @@ function setSectionFilter(sec) {
   renderCbtTab();
 }
 
+function moveMemorize(delta) {
+  const ex = state.exam;
+  if (!ex || ex.mode !== 'memorize') return;
+  const qs1 = ex.questions.filter(q => q.section === 'p1_1');
+  if (!qs1.length) return;
+  const cur = Math.max(0, Math.min(qs1.length - 1, ex.memIdx || 0));
+  const next = Math.max(0, Math.min(qs1.length - 1, cur + delta));
+  if (next === cur) return;
+  ex.memIdx = next;
+  state.focusedQIdx = ex.questions.indexOf(qs1[next]);
+  saveExam();
+  const y = window.scrollY;
+  renderCbtTab();
+  window.scrollTo(0, y);
+}
+
+function jumpMemorizeIdx(idx) {
+  const ex = state.exam;
+  if (!ex || ex.mode !== 'memorize') return;
+  const qs1 = ex.questions.filter(q => q.section === 'p1_1');
+  if (!qs1.length) return;
+  const clamped = Math.max(0, Math.min(qs1.length - 1, idx));
+  ex.memIdx = clamped;
+  state.focusedQIdx = ex.questions.indexOf(qs1[clamped]);
+  saveExam();
+  const y = window.scrollY;
+  renderCbtTab();
+  window.scrollTo(0, y);
+}
+
+function renderMemorizeSingleViewer(qs1, ex) {
+  const total = qs1.length;
+  const idx = Math.max(0, Math.min(total - 1, ex.memIdx || 0));
+  if (ex.memIdx !== idx) ex.memIdx = idx;
+  const curQ = qs1[idx];
+  const pct = Math.round(((idx + 1) / total) * 100);
+  const atFirst = idx === 0;
+  const atLast = idx === total - 1;
+
+  return `
+    <div id="mem-viewer" class="space-y-3">
+      <div class="bg-white dark:bg-slate-900 rounded-2xl border border-emerald-200 dark:border-emerald-800/70 px-4 py-3 shadow-sm space-y-2">
+        <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-2">
+            <span class="font-extrabold text-emerald-700 dark:text-emerald-400">Ghi nhớ từng câu: ${idx + 1} / ${total}</span>
+            <span class="text-slate-400 hidden sm:inline">• Bấm mũi tên hoặc phím ← / → để chuyển câu</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="moveMemorize(-1)" ${atFirst ? 'disabled' : ''} title="Câu trước (←)" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition ${atFirst ? 'border-slate-200 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed' : 'border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200'}">←</button>
+            <button onclick="moveMemorize(1)" ${atLast ? 'disabled' : ''} title="Câu tiếp theo (→)" class="px-2.5 py-1 rounded-lg border text-xs font-bold transition ${atLast ? 'border-slate-200 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed' : 'border-emerald-500 bg-emerald-600 hover:bg-emerald-700 text-white'}">→</button>
+          </div>
+        </div>
+        <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+          <div class="h-full bg-emerald-500 rounded-full transition-all duration-200" style="width:${pct}%"></div>
+        </div>
+      </div>
+
+      ${renderQuestionCard(curQ, ex)}
+
+      <div class="flex items-center justify-between gap-2 pt-1">
+        <button onclick="moveMemorize(-1)" ${atFirst ? 'disabled' : ''} class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm border transition ${atFirst ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900 text-slate-400 dark:text-slate-600 cursor-not-allowed' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 shadow-sm'}">
+          <span>←</span><span>Câu trước</span>
+        </button>
+
+        <span class="text-xs sm:text-sm font-extrabold text-slate-500 dark:text-slate-400 px-2">${idx + 1} / ${total}</span>
+
+        ${atLast ? `
+          <button onclick="jumpMemorizeIdx(0)" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition">
+            <span>↺ Xem lại từ câu 1</span>
+          </button>
+        ` : `
+          <button onclick="moveMemorize(1)" class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-bold text-xs sm:text-sm bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition">
+            <span>Câu tiếp theo</span><span>→</span>
+          </button>
+        `}
+      </div>
+    </div>
+  `;
+}
+
 function scrollToQuestion(num) {
   const ex = state.exam;
   if (!ex) return;
   const q = ex.questions.find(x => x.num === num);
-  if (q && state.cbtSectionFilter !== 'all' && state.cbtSectionFilter !== q.section) {
+  if (!q) return;
+  if (state.cbtSectionFilter !== 'all' && state.cbtSectionFilter !== q.section) {
     state.cbtSectionFilter = q.section;
-    renderCbtTab();
   }
-  state.focusedQIdx = ex.questions.findIndex(x => x.num === num);
+  state.focusedQIdx = ex.questions.indexOf(q);
+
+  if (ex.mode === 'memorize' && q.section === 'p1_1') {
+    const qs1 = ex.questions.filter(x => x.section === 'p1_1');
+    const idx1 = qs1.findIndex(x => x.num === num);
+    if (idx1 >= 0) ex.memIdx = idx1;
+    saveExam();
+    renderCbtTab();
+    setTimeout(() => {
+      const el = document.getElementById('mem-viewer') || document.getElementById('q-card-' + num);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 40);
+    return;
+  }
+
+  renderCbtTab();
   setTimeout(() => {
     const el = document.getElementById('q-card-' + num);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -1338,7 +1434,7 @@ function renderCbtTab() {
   } else if (ex.mode === 'memorize') {
     transControlBar = `
       <div class="rounded-2xl bg-emerald-50/90 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800/70 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-900 dark:text-emerald-200">
-        <span class="font-bold">📖 Chế độ Ghi nhớ song ngữ: Đang tự động hiển thị đáp án đúng + bản dịch tiếng Việt cho toàn bộ câu hỏi, các phương án trả lời và bài đọc.</span>
+        <span class="font-bold">📖 Chế độ Ghi nhớ song ngữ: Phần câu lẻ hiển thị từng câu (bấm mũi tên ← / → để chuyển); các phần đọc đoạn văn & làm bài giữ nguyên đầy đủ kèm bản dịch.</span>
       </div>
     `;
   }
@@ -1412,11 +1508,14 @@ function renderCbtTab() {
     </div>
   `;
 
+  const qs1All = ex.questions.filter(x => x.section === 'p1_1');
+  const activeMemNum = (ex.mode === 'memorize' && qs1All.length) ? (qs1All[Math.max(0, Math.min(qs1All.length - 1, ex.memIdx || 0))].num) : null;
   const navBtns = ex.questions.map(q => {
     const ch = ex.answers[q.num];
     const showFb = ex.submitted || ex.mode === 'memorize' || (ex.mode === 'instant' && ch !== undefined);
     let cls = 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300';
-    if (showFb && ch !== undefined) cls = ch === q.ans ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white';
+    if (ex.mode === 'memorize' && q.num === activeMemNum) cls = 'bg-emerald-600 text-white ring-2 ring-emerald-400 scale-105';
+    else if (showFb && ch !== undefined) cls = ch === q.ans ? 'bg-emerald-500 text-white' : 'bg-rose-500 text-white';
     else if (ex.mode === 'memorize') cls = 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300';
     else if (ch !== undefined) cls = 'bg-blue-600 text-white';
     const flagDot = ex.flags[q.num] ? 'ring-2 ring-amber-400' : '';
@@ -1444,10 +1543,13 @@ function renderCbtTab() {
     if (f === 'all' || f === 'p1_1') {
       const qs1 = ex.questions.filter(q => q.section === 'p1_1');
       if (qs1.length) {
+        const p1Body = (ex.mode === 'memorize')
+          ? renderMemorizeSingleViewer(qs1, ex)
+          : `<div class="space-y-3">${qs1.map(q => renderQuestionCard(q, ex)).join('')}</div>`;
         bodyHtml += `
           <div class="space-y-3">
             ${ex.type === 'standard' ? `<div class="pb-1.5 border-b-2 border-blue-600/80 font-extrabold text-sm sm:text-base text-blue-700 dark:text-blue-400">PART I.I — TRẮC NGHIỆM KIẾN THỨC NỀN RHM (Câu 1–30)</div>` : ''}
-            <div class="space-y-3">${qs1.map(q => renderQuestionCard(q, ex)).join('')}</div>
+            ${p1Body}
           </div>
         `;
       }
@@ -1576,7 +1678,20 @@ document.addEventListener('keydown', (e) => {
   }
 
   if (state.activeTab === 'cbt' && state.exam && !state.exam.submitted) {
-    const qs = state.exam.questions;
+    const ex = state.exam;
+    if (ex.mode === 'memorize' && (state.cbtSectionFilter === 'all' || state.cbtSectionFilter === 'p1_1')) {
+      const qs1 = ex.questions.filter(q => q.section === 'p1_1');
+      if (qs1.length) {
+        if (e.key === 'ArrowRight') { e.preventDefault(); moveMemorize(1); return; }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); moveMemorize(-1); return; }
+        if (e.key.toLowerCase() === 'f') {
+          const curM = qs1[Math.max(0, Math.min(qs1.length - 1, ex.memIdx || 0))];
+          if (curM) toggleFlag(curM.num);
+          return;
+        }
+      }
+    }
+    const qs = ex.questions;
     if (!qs.length) return;
     const cur = qs[state.focusedQIdx] || qs[0];
     if (['1', '2', '3', '4'].includes(e.key)) {
