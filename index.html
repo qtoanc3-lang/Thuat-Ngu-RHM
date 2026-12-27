@@ -1447,7 +1447,7 @@ function renderCbtTab() {
         bodyHtml += `
           <div class="space-y-3">
             ${ex.type === 'standard' ? `<div class="pb-1.5 border-b-2 border-blue-600/80 font-extrabold text-sm sm:text-base text-blue-700 dark:text-blue-400">PART I.I — TRẮC NGHIỆM KIẾN THỨC NỀN RHM (Câu 1–30)</div>` : ''}
-            <div class="grid lg:grid-cols-2 gap-3">${qs1.map(q => renderQuestionCard(q, ex)).join('')}</div>
+            <div class="space-y-3">${qs1.map(q => renderQuestionCard(q, ex)).join('')}</div>
           </div>
         `;
       }
